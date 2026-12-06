@@ -63,11 +63,11 @@ class CineSenseEngine:
         cevir = str.maketrans("ÇĞİIÖŞÜçğıöşü", "cgiiosucgiosu")
         return metin.translate(cevir).lower()
 
-    def _haric_turleri_coz(self, haric_tur):
+    def _turleri_coz(self, tur_metni):
         """Türkçe veya İngilizce tür girdilerini yazım hatalarını tolere ederek TMDB türlerine çevirir."""
-        if not haric_tur:
+        if not tur_metni:
             return []
-        parcalar = [self._normallestir(p).strip() for p in haric_tur.split(",")]
+        parcalar = [self._normallestir(p).strip() for p in str(tur_metni).split(",")]
         cozulenler = []
 
         for parca in parcalar:
@@ -188,13 +188,46 @@ class CineSenseEngine:
             "overview": meta["overview"],
         }
 
+    def _imdb_filtresini_geciyor_mu(self, film_obj, min_puan):
+        if min_puan is None:
+            return True
+        imdb_degeri = film_obj.get("imdb_rating")
+        if imdb_degeri is None:
+            return False
+        try:
+            puan_float = float(imdb_degeri)
+        except (TypeError, ValueError):
+            return False
+        if math.isnan(puan_float) or puan_float <= 0:
+            return False
+        return puan_float >= float(min_puan)
+
+    def _oy_filtresini_geciyor_mu(self, film_obj, min_oy):
+        if min_oy is None:
+            return True
+        try:
+            hedef_oy = int(min_oy)
+        except (TypeError, ValueError):
+            return True
+        if hedef_oy <= 0:
+            return True
+
+        imdb_oy = int(film_obj.get("imdb_votes") or 0)
+        tmdb_oy = int(film_obj.get("tmdb_votes") or 0)
+        aktif_oy = imdb_oy if imdb_oy > 0 else tmdb_oy
+        return aktif_oy >= hedef_oy
+
     def _sirala(self, adaylar, sirala):
+        if sirala == "eslesme":
+            adaylar.sort(key=lambda x: (x["similarity"], x["score"]), reverse=True)
+            return adaylar
+
         adaylar.sort(key=lambda x: x["score"], reverse=True)
         if sirala == "imdb":
             guclu_adaylar = adaylar[:50]
             guclu_adaylar.sort(
                 key=lambda x: (
-                    x["imdb_rating"] if x["imdb_rating"] is not None else x["tmdb_rating"],
+                    x["imdb_rating"] if x["imdb_rating"] is not None else -1.0,
                     x["score"],
                 ),
                 reverse=True,
@@ -202,17 +235,9 @@ class CineSenseEngine:
             return guclu_adaylar
         return adaylar
 
-    def _where_olustur(self, min_yil=None, min_puan=None):
-        kosullar = []
+    def _where_olustur(self, min_yil=None):
         if min_yil is not None:
-            kosullar.append({"year": {"$gte": min_yil}})
-        if min_puan is not None:
-            kosullar.append({"effective_rating": {"$gte": min_puan}})
-
-        if len(kosullar) == 1:
-            return kosullar[0]
-        if len(kosullar) > 1:
-            return {"$and": kosullar}
+            return {"year": {"$gte": min_yil}}
         return None
 
     def ara(
@@ -222,18 +247,34 @@ class CineSenseEngine:
         offset=0,
         min_yil=None,
         min_puan=None,
+        min_oy=None,
+        dahil_tur=None,
         haric_tur=None,
         sirala="akilli",
     ):
         analiz = self._sorgu_analiz(sorgu)
-        sorgu_vektoru = self.model.encode(analiz["vektor_sorgu"]).tolist()
-        where_filtre = self._where_olustur(min_yil, min_puan)
-
+        secili_dahil_turler = [
+            t for t in self._turleri_coz(dahil_tur) if t not in analiz["haric_turler"]
+        ]
         haric_liste = list(
-            dict.fromkeys(self._haric_turleri_coz(haric_tur) + analiz["haric_turler"])
+            dict.fromkeys(
+                [t for t in self._turleri_coz(haric_tur) if t not in secili_dahil_turler]
+                + analiz["haric_turler"]
+            )
         )
-        istenen_turler = [t for t in analiz["istenen_turler"] if t not in haric_liste]
+        istenen_turler = [
+            t
+            for t in dict.fromkeys(secili_dahil_turler + analiz["istenen_turler"])
+            if t not in haric_liste
+        ]
         kult_modu = analiz["kult_modu"]
+
+        vektor_metni = analiz["vektor_sorgu"]
+        if secili_dahil_turler and not analiz["istenen_turler"]:
+            vektor_metni = f"{vektor_metni}. Genres: {', '.join(secili_dahil_turler)}"
+
+        sorgu_vektoru = self.model.encode(vektor_metni).tolist()
+        where_filtre = self._where_olustur(min_yil)
 
         havuz_boyutu = min(250, self.toplam_film)
         ham_sonuc = self.koleksiyon.query(
@@ -253,17 +294,26 @@ class CineSenseEngine:
             film_turleri = meta["genres"].lower()
             if any(tur in film_turleri for tur in haric_liste):
                 continue
-            gorulen_idler.add(film_id)
-            adaylar.append(
-                self._film_objesi(
-                    meta,
-                    mesafe,
-                    istenen_turler=istenen_turler,
-                    kult_modu=kult_modu,
-                )
-            )
+            if secili_dahil_turler and not all(
+                tur in film_turleri for tur in secili_dahil_turler
+            ):
+                continue
 
-        # Güvenlik ağı: Sorguda tür belirtildiyse, tüm istenen türlere uyan filmleri kaçırma
+            film_obj = self._film_objesi(
+                meta,
+                mesafe,
+                istenen_turler=istenen_turler,
+                kult_modu=kult_modu,
+            )
+            if not self._imdb_filtresini_geciyor_mu(film_obj, min_puan):
+                continue
+            if not self._oy_filtresini_geciyor_mu(film_obj, min_oy):
+                continue
+
+            gorulen_idler.add(film_id)
+            adaylar.append(film_obj)
+
+        # Güvenlik ağı: İstenen/dahil türlere uyan filmleri geniş havuzda da yakala
         if istenen_turler:
             taban_benzerlik = min((a["similarity"] for a in adaylar), default=0.35)
             taban_mesafe = round(1.0 - taban_benzerlik, 4)
@@ -275,16 +325,24 @@ class CineSenseEngine:
                 film_turleri = meta["genres"].lower()
                 if any(tur in film_turleri for tur in haric_liste):
                     continue
+                if secili_dahil_turler and not all(
+                    tur in film_turleri for tur in secili_dahil_turler
+                ):
+                    continue
                 if all(tur in film_turleri for tur in istenen_turler):
-                    gorulen_idler.add(film_id)
-                    adaylar.append(
-                        self._film_objesi(
-                            meta,
-                            taban_mesafe,
-                            istenen_turler=istenen_turler,
-                            kult_modu=kult_modu,
-                        )
+                    film_obj = self._film_objesi(
+                        meta,
+                        taban_mesafe,
+                        istenen_turler=istenen_turler,
+                        kult_modu=kult_modu,
                     )
+                    if not self._imdb_filtresini_geciyor_mu(film_obj, min_puan):
+                        continue
+                    if not self._oy_filtresini_geciyor_mu(film_obj, min_oy):
+                        continue
+
+                    gorulen_idler.add(film_id)
+                    adaylar.append(film_obj)
 
         adaylar = self._sirala(adaylar, sirala)
         sayfa = adaylar[offset : offset + limit]
@@ -295,7 +353,18 @@ class CineSenseEngine:
             "daha_fazla_var": (offset + limit) < len(adaylar),
         }
 
-    def benzer_filmler(self, film_adi, limit=10, offset=0, sirala="akilli"):
+    def benzer_filmler(
+        self,
+        film_adi,
+        limit=10,
+        offset=0,
+        sirala="akilli",
+        min_yil=None,
+        min_puan=None,
+        min_oy=None,
+        dahil_tur=None,
+        haric_tur=None,
+    ):
         tum_kayitlar = self.koleksiyon.get(include=["metadatas"])
         baslik_haritasi = {}
 
@@ -323,7 +392,12 @@ class CineSenseEngine:
         hedef_veri = self.koleksiyon.get(ids=[hedef_id], include=["embeddings"])
         hedef_vektor = [float(x) for x in hedef_veri["embeddings"][0]]
 
-        havuz_boyutu = min(121, self.toplam_film)
+        secili_dahil_turler = self._turleri_coz(dahil_tur)
+        haric_liste = [
+            t for t in self._turleri_coz(haric_tur) if t not in secili_dahil_turler
+        ]
+
+        havuz_boyutu = min(250, self.toplam_film)
         ham_sonuc = self.koleksiyon.query(
             query_embeddings=[hedef_vektor],
             n_results=havuz_boyutu,
@@ -337,7 +411,29 @@ class CineSenseEngine:
         ):
             if film_id == hedef_id:
                 continue
-            adaylar.append(self._film_objesi(meta, mesafe))
+
+            film_turleri = meta.get("genres", "").lower()
+            if any(tur in film_turleri for tur in haric_liste):
+                continue
+            if secili_dahil_turler and not all(
+                tur in film_turleri for tur in secili_dahil_turler
+            ):
+                continue
+
+            if min_yil is not None:
+                try:
+                    if int(str(meta.get("year", ""))[:4]) < int(min_yil):
+                        continue
+                except (TypeError, ValueError):
+                    continue
+
+            film_obj = self._film_objesi(meta, mesafe)
+            if not self._imdb_filtresini_geciyor_mu(film_obj, min_puan):
+                continue
+            if not self._oy_filtresini_geciyor_mu(film_obj, min_oy):
+                continue
+
+            adaylar.append(film_obj)
 
         adaylar = self._sirala(adaylar, sirala)
         sayfa = adaylar[offset : offset + limit]

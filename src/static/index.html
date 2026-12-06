@@ -17,6 +17,7 @@
       --imdb: #f5c518;
       --tmdb: #01b4e4;
       --match: #2ea043;
+      --include: #388bfd;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -55,6 +56,30 @@
       border-radius: 14px;
       padding: 1.25rem;
       margin-bottom: 1.75rem;
+    }
+
+    .mode-tabs {
+      display: flex;
+      gap: 0.5rem;
+      margin-bottom: 0.9rem;
+    }
+
+    .mode-tab {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 0.45rem 0.9rem;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .mode-tab.active {
+      background: rgba(229, 9, 20, 0.16);
+      border-color: var(--accent);
+      color: #fff;
     }
 
     .search-row {
@@ -116,12 +141,13 @@
       font-size: 0.88rem;
     }
 
-    .exclude-section {
+    .genre-section {
       border-top: 1px solid var(--border);
       padding-top: 0.85rem;
+      margin-top: 0.85rem;
     }
 
-    .exclude-label {
+    .genre-label {
       font-size: 0.85rem;
       color: var(--muted);
       margin-bottom: 0.5rem;
@@ -146,11 +172,25 @@
       transition: all 0.15s;
     }
 
-    .chip.active {
+    .chip.active-include {
+      background: rgba(56, 139, 253, 0.18);
+      border-color: var(--include);
+      color: #79c0ff;
+      font-weight: 600;
+    }
+
+    .chip.active-exclude {
       background: rgba(229, 9, 20, 0.18);
       border-color: var(--accent);
       color: #ff6b72;
       font-weight: 600;
+    }
+
+    .panel-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 1rem;
+      margin-top: 0.9rem;
     }
 
     .status-bar {
@@ -246,6 +286,7 @@
       display: -webkit-box;
       -webkit-line-clamp: 4;
       -webkit-box-orient: vertical;
+      line-clamp: 4;
       overflow: hidden;
     }
 
@@ -288,10 +329,15 @@
   <div class="container">
     <header>
       <h1>Cine<span>Sense</span> AI</h1>
-      <p>Ne izlemek istediğini doğal Türkçe ile tarif et — anlam tabanlı hibrit film öneri motoru</p>
+      <p>Ne izlemek istediğini tarif et veya sevdiğin bir filme benzer yapımları keşfet</p>
     </header>
 
     <section class="search-panel">
+      <div class="mode-tabs">
+        <button type="button" class="mode-tab active" id="tabAra">Tarifle Ara</button>
+        <button type="button" class="mode-tab" id="tabBenzer">Benzer Film Bul</button>
+      </div>
+
       <div class="search-row">
         <input
           id="sorguInput"
@@ -301,29 +347,45 @@
         <button class="btn-primary" id="araBtn">Ara</button>
       </div>
 
-      <div class="filters-row">
+      <div class="filters-row" id="filtreSatiri">
         <div class="filter-group">
           <label for="siralaSelect">Sıralama:</label>
           <select id="siralaSelect">
             <option value="akilli">Akıllı Sıralama</option>
             <option value="imdb">IMDb Puanına Göre</option>
+            <option value="eslesme">Eşleşme Oranına Göre</option>
           </select>
         </div>
 
         <div class="filter-group">
           <label for="minPuanInput">Min IMDb:</label>
-          <input id="minPuanInput" type="number" min="0" max="10" step="0.5" placeholder="7.0" style="width: 75px;" />
+          <input id="minPuanInput" type="number" min="0" max="10" step="0.1" placeholder="7.5" style="width: 75px;" />
         </div>
 
         <div class="filter-group">
           <label for="minYilInput">Min Yıl:</label>
           <input id="minYilInput" type="number" min="1920" max="2026" placeholder="1990" style="width: 85px;" />
         </div>
+
+        <div class="filter-group">
+          <label for="minOyInput">Min Oy:</label>
+          <input id="minOyInput" type="number" min="0" step="1000" placeholder="10000" style="width: 95px;" />
+        </div>
       </div>
 
-      <div class="exclude-section">
-        <span class="exclude-label">Hariç Tutulacak Türler (tıklayarak seç):</span>
-        <div class="chips" id="turChips"></div>
+      <div class="genre-section">
+        <span class="genre-label">Olmasını İstediğin Türler (tıklayarak seç):</span>
+        <div class="chips" id="dahilChips"></div>
+      </div>
+
+      <div class="genre-section">
+        <span class="genre-label">Hariç Tutulacak Türler (tıklayarak seç):</span>
+        <div class="chips" id="haricChips"></div>
+      </div>
+
+      <div class="panel-footer">
+        <button type="button" class="btn-link" id="filtreTemizleBtn">Filtreleri Sıfırla</button>
+        <button type="button" class="btn-link" id="aramaSifirlaBtn">Aramayı Sıfırla</button>
       </div>
     </section>
 
@@ -333,7 +395,7 @@
     </div>
 
     <main class="grid" id="sonuclarGrid">
-      <div class="empty-state">Başlamak için yukarıya aklındaki film tarifini yazıp <strong>Ara</strong> butonuna bas.</div>
+      <div class="empty-state">Başlamak için yukarıya bir film tarifi veya referans film adı yazıp <strong>Ara</strong> butonuna bas.</div>
     </main>
 
     <div class="load-more-wrap">
@@ -349,6 +411,7 @@
       "Fantastik", "Animasyon", "Suç", "Gerilim", "Dram", "Savaş", "Macera"
     ];
 
+    let seciliDahil = new Set();
     let seciliHaric = new Set();
     let izlenenler = new Set(JSON.parse(localStorage.getItem("cinesense_izlenenler") || "[]"));
     let aktifMod = "ara"; // "ara" | "benzer"
@@ -356,34 +419,122 @@
     let aktifOffset = 0;
     const LIMIT = 10;
 
-    const turChips = document.getElementById("turChips");
+    const dahilChips = document.getElementById("dahilChips");
+    const haricChips = document.getElementById("haricChips");
     const sorguInput = document.getElementById("sorguInput");
     const araBtn = document.getElementById("araBtn");
+    const tabAra = document.getElementById("tabAra");
+    const tabBenzer = document.getElementById("tabBenzer");
     const siralaSelect = document.getElementById("siralaSelect");
     const minPuanInput = document.getElementById("minPuanInput");
     const minYilInput = document.getElementById("minYilInput");
+    const minOyInput = document.getElementById("minOyInput");
+    const filtreTemizleBtn = document.getElementById("filtreTemizleBtn");
+    const aramaSifirlaBtn = document.getElementById("aramaSifirlaBtn");
     const sonuclarGrid = document.getElementById("sonuclarGrid");
     const statusBar = document.getElementById("statusBar");
     const statusText = document.getElementById("statusText");
     const dahaFazlaBtn = document.getElementById("dahaFazlaBtn");
     const izlenenTemizleBtn = document.getElementById("izlenenTemizleBtn");
 
-    // Tıklanabilir tür kutucuklarını oluştur
-    TURLER.forEach(tur => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "chip";
-      btn.textContent = tur;
-      btn.addEventListener("click", () => {
+    const dahilBtnMap = new Map();
+    const haricBtnMap = new Map();
+
+    function eslesmeYuzdesiHesapla(rawSim) {
+      const sim = Math.max(0, Math.min(1, Number(rawSim) || 0));
+      if (sim <= 0.15) return Math.round((sim / 0.15) * 45);
+      const oran = Math.min(1, (sim - 0.15) / 0.45);
+      return Math.min(99, Math.round(45 + oran * 54));
+    }
+
+    function modDegistir(yeniMod) {
+      aktifMod = yeniMod;
+      if (yeniMod === "ara") {
+        tabAra.classList.add("active");
+        tabBenzer.classList.remove("active");
+        sorguInput.placeholder = "Örn: karakter psikolojisi güçlü, karanlık ve gergin gerilim...";
+      } else {
+        tabBenzer.classList.add("active");
+        tabAra.classList.remove("active");
+        sorguInput.placeholder = "Örn: The Prestige, Inception, Oldboy veya Interstellar...";
+      }
+      sorguInput.focus();
+    }
+
+    function dahilTurToggle(tur, dBtn) {
+      if (seciliDahil.has(tur)) {
+        seciliDahil.delete(tur);
+        dBtn.classList.remove("active-include");
+      } else {
+        // Çakışma koruması: Gerilim engellenmişse ve şimdi seçiliyorsa engelden çıkar
         if (seciliHaric.has(tur)) {
           seciliHaric.delete(tur);
-          btn.classList.remove("active");
-        } else {
-          seciliHaric.add(tur);
-          btn.classList.add("active");
+          haricBtnMap.get(tur)?.classList.remove("active-exclude");
         }
-      });
-      turChips.appendChild(btn);
+        seciliDahil.add(tur);
+        dBtn.classList.add("active-include");
+      }
+    }
+
+    function haricTurToggle(tur, hBtn) {
+      if (seciliHaric.has(tur)) {
+        seciliHaric.delete(tur);
+        hBtn.classList.remove("active-exclude");
+      } else {
+        // Çakışma koruması: Gerilim seçilmişse ve şimdi engelleniyorsa seçimden çıkar
+        if (seciliDahil.has(tur)) {
+          seciliDahil.delete(tur);
+          dahilBtnMap.get(tur)?.classList.remove("active-include");
+        }
+        seciliHaric.add(tur);
+        hBtn.classList.add("active-exclude");
+      }
+    }
+
+    TURLER.forEach(tur => {
+      const dBtn = document.createElement("button");
+      dBtn.type = "button";
+      dBtn.className = "chip";
+      dBtn.textContent = tur;
+      dBtn.addEventListener("click", () => dahilTurToggle(tur, dBtn));
+      dahilChips.appendChild(dBtn);
+      dahilBtnMap.set(tur, dBtn);
+
+      const hBtn = document.createElement("button");
+      hBtn.type = "button";
+      hBtn.className = "chip";
+      hBtn.textContent = tur;
+      hBtn.addEventListener("click", () => haricTurToggle(tur, hBtn));
+      haricChips.appendChild(hBtn);
+      haricBtnMap.set(tur, hBtn);
+    });
+
+    function filtreleriTemizle() {
+      siralaSelect.value = "akilli";
+      minPuanInput.value = "";
+      minYilInput.value = "";
+      minOyInput.value = "";
+      seciliDahil.clear();
+      seciliHaric.clear();
+      dahilBtnMap.forEach(b => b.classList.remove("active-include"));
+      haricBtnMap.forEach(b => b.classList.remove("active-exclude"));
+    }
+
+    filtreTemizleBtn.addEventListener("click", () => {
+      filtreleriTemizle();
+      if (aktifDeger) istekAt(true);
+    });
+
+    aramaSifirlaBtn.addEventListener("click", () => {
+      filtreleriTemizle();
+      sorguInput.value = "";
+      aktifDeger = "";
+      aktifOffset = 0;
+      modDegistir("ara");
+      statusBar.style.display = "none";
+      dahaFazlaBtn.style.display = "none";
+      sonuclarGrid.innerHTML =
+        '<div class="empty-state">Başlamak için yukarıya bir film tarifi veya referans film adı yazıp <strong>Ara</strong> butonuna bas.</div>';
     });
 
     function izlenenButonunuGuncelle() {
@@ -406,9 +557,10 @@
       const kart = document.createElement("article");
       kart.className = "card";
 
-      const imdbMetin = film.imdb_rating !== null ? `IMDb ${film.imdb_rating.toFixed(1)}` : "IMDb —";
-      const tmdbMetin = `TMDB ${film.tmdb_rating.toFixed(1)}`;
-      const uyumYuzde = Math.round(film.similarity * 100);
+      const imdbNum = film.imdb_rating !== null && film.imdb_rating !== undefined ? Number(film.imdb_rating) : null;
+      const imdbMetin = imdbNum !== null && !Number.isNaN(imdbNum) ? `IMDb ${imdbNum.toFixed(1)}` : "IMDb —";
+      const tmdbMetin = `TMDB ${Number(film.tmdb_rating || 0).toFixed(1)}`;
+      const eslesmeYuzde = eslesmeYuzdesiHesapla(film.similarity);
 
       kart.innerHTML = `
         <div>
@@ -418,7 +570,7 @@
           <div class="badges">
             <span class="badge badge-imdb">★ ${imdbMetin}</span>
             <span class="badge badge-tmdb">${tmdbMetin}</span>
-            <span class="badge badge-match">%${uyumYuzde} Anlam</span>
+            <span class="badge badge-match">%${eslesmeYuzde} Eşleşme</span>
           </div>
           <div class="meta">
             <strong>Tür:</strong> ${film.genres || "-"}<br />
@@ -457,12 +609,24 @@
         sirala: siralaSelect.value,
       });
 
+      const minPuanHam = minPuanInput.value.trim().replace(",", ".");
+      if (minPuanHam !== "" && !Number.isNaN(Number(minPuanHam))) {
+        params.set("min_puan", Number(minPuanHam));
+      }
+      const minYilHam = minYilInput.value.trim();
+      if (minYilHam !== "" && !Number.isNaN(Number(minYilHam))) {
+        params.set("min_yil", Number(minYilHam));
+      }
+      const minOyHam = minOyInput.value.trim().replace(/[.,\s]/g, "");
+      if (minOyHam !== "" && !Number.isNaN(Number(minOyHam))) {
+        params.set("min_oy", Number(minOyHam));
+      }
+      if (seciliDahil.size > 0) params.set("dahil_tur", [...seciliDahil].join(","));
+      if (seciliHaric.size > 0) params.set("haric_tur", [...seciliHaric].join(","));
+
       let url = "";
       if (aktifMod === "ara") {
         params.set("sorgu", aktifDeger);
-        if (minPuanInput.value) params.set("min_puan", minPuanInput.value);
-        if (minYilInput.value) params.set("min_yil", minYilInput.value);
-        if (seciliHaric.size > 0) params.set("haric_tur", [...seciliHaric].join(","));
         url = `/ara?${params.toString()}`;
       } else {
         params.set("film_adi", aktifDeger);
@@ -503,17 +667,19 @@
     function aramaBaslat() {
       const metin = sorguInput.value.trim();
       if (!metin) return;
-      aktifMod = "ara";
       aktifDeger = metin;
       istekAt(true);
     }
 
     function benzerleriGetir(filmAdi, sifirla = true) {
-      aktifMod = "benzer";
+      modDegistir("benzer");
+      sorguInput.value = filmAdi;
       aktifDeger = filmAdi;
       istekAt(sifirla);
     }
 
+    tabAra.addEventListener("click", () => modDegistir("ara"));
+    tabBenzer.addEventListener("click", () => modDegistir("benzer"));
     araBtn.addEventListener("click", aramaBaslat);
     sorguInput.addEventListener("keydown", e => { if (e.key === "Enter") aramaBaslat(); });
     dahaFazlaBtn.addEventListener("click", () => istekAt(false));
