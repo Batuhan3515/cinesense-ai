@@ -1,5 +1,6 @@
 from typing import Literal, Optional
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse
 from src.search_engine import CineSenseEngine
 
 app = FastAPI(
@@ -13,7 +14,7 @@ motor = CineSenseEngine()
 
 @app.get("/")
 def ana_sayfa():
-    return {"durum": "aktif", "mesaj": "CineSense AI API çalışıyor"}
+    return FileResponse("src/static/index.html")
 
 
 @app.get("/ara")

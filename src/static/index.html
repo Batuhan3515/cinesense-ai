@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CineSense AI — Anlam Tabanlı Film Öneri Motoru</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #151a24;
+      --surface-hover: #1c2331;
+      --border: #263042;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #e50914;
+      --accent-hover: #ff1f2a;
+      --imdb: #f5c518;
+      --tmdb: #01b4e4;
+      --match: #2ea043;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 2rem 1.25rem 4rem;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 2rem;
+    }
+
+    header h1 {
+      font-size: 2.2rem;
+      letter-spacing: -0.5px;
+      margin-bottom: 0.4rem;
+    }
+
+    header h1 span { color: var(--accent); }
+    header p { color: var(--muted); font-size: 0.98rem; }
+
+    .search-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.25rem;
+      margin-bottom: 1.75rem;
+    }
+
+    .search-row {
+      display: flex;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+
+    .search-row input {
+      flex: 1;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 0.85rem 1rem;
+      border-radius: 10px;
+      font-size: 1rem;
+      outline: none;
+    }
+
+    .search-row input:focus { border-color: var(--accent); }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 0 1.6rem;
+      border-radius: 10px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .btn-primary:hover { background: var(--accent-hover); }
+
+    .filters-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: center;
+      margin-bottom: 1rem;
+    }
+
+    .filter-group {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    .filter-group input,
+    .filter-group select {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 0.45rem 0.65rem;
+      border-radius: 8px;
+      font-size: 0.88rem;
+    }
+
+    .exclude-section {
+      border-top: 1px solid var(--border);
+      padding-top: 0.85rem;
+    }
+
+    .exclude-label {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 0.5rem;
+      display: block;
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+    }
+
+    .chip {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 0.32rem 0.7rem;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      cursor: pointer;
+      user-select: none;
+      transition: all 0.15s;
+    }
+
+    .chip.active {
+      background: rgba(229, 9, 20, 0.18);
+      border-color: var(--accent);
+      color: #ff6b72;
+      font-weight: 600;
+    }
+
+    .status-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      font-size: 0.92rem;
+      color: var(--muted);
+    }
+
+    .btn-link {
+      background: none;
+      border: none;
+      color: var(--tmdb);
+      cursor: pointer;
+      font-size: 0.86rem;
+      text-decoration: underline;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 1.15rem;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.2rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: transform 0.15s, border-color 0.15s;
+    }
+
+    .card:hover {
+      transform: translateY(-2px);
+      border-color: #3b4a66;
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.5rem;
+      margin-bottom: 0.65rem;
+    }
+
+    .card-title {
+      font-size: 1.12rem;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .card-year {
+      color: var(--muted);
+      font-weight: 500;
+      font-size: 0.92rem;
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .badge {
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 0.22rem 0.55rem;
+      border-radius: 6px;
+    }
+
+    .badge-imdb { background: rgba(245, 197, 24, 0.16); color: var(--imdb); }
+    .badge-tmdb { background: rgba(1, 180, 228, 0.16); color: var(--tmdb); }
+    .badge-match { background: rgba(46, 160, 67, 0.18); color: #56d364; }
+
+    .meta {
+      font-size: 0.84rem;
+      color: var(--muted);
+      margin-bottom: 0.65rem;
+    }
+
+    .overview {
+      font-size: 0.88rem;
+      color: #c9d1d9;
+      margin-bottom: 1rem;
+      display: -webkit-box;
+      -webkit-line-clamp: 4;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .card-actions {
+      display: flex;
+      gap: 0.5rem;
+      padding-top: 0.75rem;
+      border-top: 1px solid var(--border);
+    }
+
+    .btn-secondary {
+      flex: 1;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 0.5rem 0.65rem;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .btn-secondary:hover { background: var(--surface-hover); }
+    .btn-hide:hover { border-color: var(--accent); color: #ff6b72; }
+
+    .load-more-wrap {
+      text-align: center;
+      margin-top: 2rem;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--muted);
+      padding: 3rem 1rem;
+      grid-column: 1 / -1;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Cine<span>Sense</span> AI</h1>
+      <p>Ne izlemek istediğini doğal Türkçe ile tarif et — anlam tabanlı hibrit film öneri motoru</p>
+    </header>
+
+    <section class="search-panel">
+      <div class="search-row">
+        <input
+          id="sorguInput"
+          type="text"
+          placeholder="Örn: karakter psikolojisi güçlü, karanlık ve gergin gerilim..."
+        />
+        <button class="btn-primary" id="araBtn">Ara</button>
+      </div>
+
+      <div class="filters-row">
+        <div class="filter-group">
+          <label for="siralaSelect">Sıralama:</label>
+          <select id="siralaSelect">
+            <option value="akilli">Akıllı Sıralama</option>
+            <option value="imdb">IMDb Puanına Göre</option>
+          </select>
+        </div>
+
+        <div class="filter-group">
+          <label for="minPuanInput">Min IMDb:</label>
+          <input id="minPuanInput" type="number" min="0" max="10" step="0.5" placeholder="7.0" style="width: 75px;" />
+        </div>
+
+        <div class="filter-group">
+          <label for="minYilInput">Min Yıl:</label>
+          <input id="minYilInput" type="number" min="1920" max="2026" placeholder="1990" style="width: 85px;" />
+        </div>
+      </div>
+
+      <div class="exclude-section">
+        <span class="exclude-label">Hariç Tutulacak Türler (tıklayarak seç):</span>
+        <div class="chips" id="turChips"></div>
+      </div>
+    </section>
+
+    <div class="status-bar" id="statusBar" style="display: none;">
+      <span id="statusText"></span>
+      <button class="btn-link" id="izlenenTemizleBtn" style="display: none;"></button>
+    </div>
+
+    <main class="grid" id="sonuclarGrid">
+      <div class="empty-state">Başlamak için yukarıya aklındaki film tarifini yazıp <strong>Ara</strong> butonuna bas.</div>
+    </main>
+
+    <div class="load-more-wrap">
+      <button class="btn-primary" id="dahaFazlaBtn" style="display: none; padding: 0.75rem 2rem;">
+        Daha Fazla Film Yükle
+      </button>
+    </div>
+  </div>
+
+  <script>
+    const TURLER = [
+      "Korku", "Aksiyon", "Komedi", "Romantik", "Bilim Kurgu",
+      "Fantastik", "Animasyon", "Suç", "Gerilim", "Dram", "Savaş", "Macera"
+    ];
+
+    let seciliHaric = new Set();
+    let izlenenler = new Set(JSON.parse(localStorage.getItem("cinesense_izlenenler") || "[]"));
+    let aktifMod = "ara"; // "ara" | "benzer"
+    let aktifDeger = "";
+    let aktifOffset = 0;
+    const LIMIT = 10;
+
+    const turChips = document.getElementById("turChips");
+    const sorguInput = document.getElementById("sorguInput");
+    const araBtn = document.getElementById("araBtn");
+    const siralaSelect = document.getElementById("siralaSelect");
+    const minPuanInput = document.getElementById("minPuanInput");
+    const minYilInput = document.getElementById("minYilInput");
+    const sonuclarGrid = document.getElementById("sonuclarGrid");
+    const statusBar = document.getElementById("statusBar");
+    const statusText = document.getElementById("statusText");
+    const dahaFazlaBtn = document.getElementById("dahaFazlaBtn");
+    const izlenenTemizleBtn = document.getElementById("izlenenTemizleBtn");
+
+    // Tıklanabilir tür kutucuklarını oluştur
+    TURLER.forEach(tur => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "chip";
+      btn.textContent = tur;
+      btn.addEventListener("click", () => {
+        if (seciliHaric.has(tur)) {
+          seciliHaric.delete(tur);
+          btn.classList.remove("active");
+        } else {
+          seciliHaric.add(tur);
+          btn.classList.add("active");
+        }
+      });
+      turChips.appendChild(btn);
+    });
+
+    function izlenenButonunuGuncelle() {
+      if (izlenenler.size > 0) {
+        izlenenTemizleBtn.style.display = "inline";
+        izlenenTemizleBtn.textContent = `Gizlenen ${izlenenler.size} filmi geri getir`;
+      } else {
+        izlenenTemizleBtn.style.display = "none";
+      }
+    }
+
+    function izlendiIsaretle(filmAdi, kartElemani) {
+      izlenenler.add(filmAdi);
+      localStorage.setItem("cinesense_izlenenler", JSON.stringify([...izlenenler]));
+      kartElemani.remove();
+      izlenenButonunuGuncelle();
+    }
+
+    function kartOlustur(film) {
+      const kart = document.createElement("article");
+      kart.className = "card";
+
+      const imdbMetin = film.imdb_rating !== null ? `IMDb ${film.imdb_rating.toFixed(1)}` : "IMDb —";
+      const tmdbMetin = `TMDB ${film.tmdb_rating.toFixed(1)}`;
+      const uyumYuzde = Math.round(film.similarity * 100);
+
+      kart.innerHTML = `
+        <div>
+          <div class="card-header">
+            <h2 class="card-title">${film.title} <span class="card-year">(${film.year})</span></h2>
+          </div>
+          <div class="badges">
+            <span class="badge badge-imdb">★ ${imdbMetin}</span>
+            <span class="badge badge-tmdb">${tmdbMetin}</span>
+            <span class="badge badge-match">%${uyumYuzde} Anlam</span>
+          </div>
+          <div class="meta">
+            <strong>Tür:</strong> ${film.genres || "-"}<br />
+            <strong>Yönetmen:</strong> ${film.director || "-"}
+          </div>
+          <p class="overview">${film.overview || ""}</p>
+        </div>
+        <div class="card-actions">
+          <button class="btn-secondary btn-similar">Buna Benzer Filmler</button>
+          <button class="btn-secondary btn-hide">İzledim / Gizle</button>
+        </div>
+      `;
+
+      kart.querySelector(".btn-similar").addEventListener("click", () => {
+        benzerleriGetir(film.title, true);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+
+      kart.querySelector(".btn-hide").addEventListener("click", () => {
+        izlendiIsaretle(film.title, kart);
+      });
+
+      return kart;
+    }
+
+    async function istekAt(sifirla = true) {
+      if (sifirla) {
+        aktifOffset = 0;
+        sonuclarGrid.innerHTML = '<div class="empty-state">Filmler analiz ediliyor...</div>';
+        dahaFazlaBtn.style.display = "none";
+      }
+
+      const params = new URLSearchParams({
+        limit: LIMIT,
+        offset: aktifOffset,
+        sirala: siralaSelect.value,
+      });
+
+      let url = "";
+      if (aktifMod === "ara") {
+        params.set("sorgu", aktifDeger);
+        if (minPuanInput.value) params.set("min_puan", minPuanInput.value);
+        if (minYilInput.value) params.set("min_yil", minYilInput.value);
+        if (seciliHaric.size > 0) params.set("haric_tur", [...seciliHaric].join(","));
+        url = `/ara?${params.toString()}`;
+      } else {
+        params.set("film_adi", aktifDeger);
+        url = `/benzer?${params.toString()}`;
+      }
+
+      try {
+        const yanit = await fetch(url);
+        const veri = await yanit.json();
+
+        if (!yanit.ok) {
+          sonuclarGrid.innerHTML = `<div class="empty-state">${veri.detail || "Bir hata oluştu."}</div>`;
+          return;
+        }
+
+        if (sifirla) sonuclarGrid.innerHTML = "";
+
+        const gorunurFilmler = veri.sonuclar.filter(f => !izlenenler.has(f.title));
+        gorunurFilmler.forEach(film => sonuclarGrid.appendChild(kartOlustur(film)));
+
+        if (sifirla && gorunurFilmler.length === 0) {
+          sonuclarGrid.innerHTML = '<div class="empty-state">Bu kriterlere uygun yeni film bulunamadı.</div>';
+        }
+
+        statusBar.style.display = "flex";
+        statusText.textContent = aktifMod === "ara"
+          ? `"${veri.sorgu}" için ${veri.toplam_aday} aday bulundu.`
+          : `"${veri.referans_film}" filmine benzer ${veri.toplam_aday} aday bulundu.`;
+
+        izlenenButonunuGuncelle();
+        aktifOffset += LIMIT;
+        dahaFazlaBtn.style.display = veri.daha_fazla_var ? "inline-block" : "none";
+      } catch (err) {
+        sonuclarGrid.innerHTML = '<div class="empty-state">Sunucuya bağlanılamadı. Uvicorn çalışıyor mu?</div>';
+      }
+    }
+
+    function aramaBaslat() {
+      const metin = sorguInput.value.trim();
+      if (!metin) return;
+      aktifMod = "ara";
+      aktifDeger = metin;
+      istekAt(true);
+    }
+
+    function benzerleriGetir(filmAdi, sifirla = true) {
+      aktifMod = "benzer";
+      aktifDeger = filmAdi;
+      istekAt(sifirla);
+    }
+
+    araBtn.addEventListener("click", aramaBaslat);
+    sorguInput.addEventListener("keydown", e => { if (e.key === "Enter") aramaBaslat(); });
+    dahaFazlaBtn.addEventListener("click", () => istekAt(false));
+    izlenenTemizleBtn.addEventListener("click", () => {
+      izlenenler.clear();
+      localStorage.removeItem("cinesense_izlenenler");
+      izlenenButonunuGuncelle();
+      if (aktifDeger) istekAt(true);
+    });
+
+    izlenenButonunuGuncelle();
+  </script>
+</body>
+</html>
