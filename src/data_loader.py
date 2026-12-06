@@ -55,14 +55,13 @@ def veri_hazirla():
     df["director"] = df["crew"].apply(yonetmeni_bul)
     df["year"] = pd.to_numeric(df["release_date"].str[:4], errors="coerce").fillna(0).astype(int)
 
-    # 5. Yapay zeka modeli için zenginleştirilmiş anlam metni oluştur
+    # 5. Özet odaklı anlam metni oluştur (128 token sınırında film özeti kesilmesin)
     df["semantic_text"] = (
-        "Title: " + df["title"]
-        + ". Genres: " + df["genres_text"]
-        + ". Director: " + df["director"]
-        + ". Cast: " + df["cast_text"]
+        df["title"]
+        + ". " + df["overview"]
+        + " Genres: " + df["genres_text"]
         + ". Keywords: " + df["keywords_text"]
-        + ". Overview: " + df["overview"]
+        + ". Director: " + df["director"]
     )
 
     # 6. Yalnızca temiz ve gerekli sütunları yeni CSV olarak kaydet
@@ -77,5 +76,7 @@ def veri_hazirla():
     print("Kaydedildi: data/clean_movies.csv\n")
     print("Örnek 1 film profili:")
     print(temiz_df.iloc[0]["semantic_text"])
+
+
 if __name__ == "__main__":
     veri_hazirla()
